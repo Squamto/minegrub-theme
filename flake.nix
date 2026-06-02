@@ -7,7 +7,7 @@
 
   outputs = { self, nixpkgs }:
     let
-      inherit (nixpkgs.lib) genAttrs optional;
+      inherit (nixpkgs.lib) genAttrs optionalAttrs;
       eachSystem = f: genAttrs
         [
           "aarch64-darwin"
@@ -19,26 +19,15 @@
 
       minegrub =
         { pkgs, splash ? "", background ? "", customSplash ? splash != "", boot-options-count, ... }:
-        pkgs.stdenv.mkDerivation {
+        pkgs.stdenv.mkDerivation ({
           name = "minegrub-theme";
           src = "${self}";
-
-          buildInputs = with pkgs; optional customSplash
-            [
-              fastfetch
-              (python3.withPackages
-                (p: [ p.pillow ]))
-            ];
 
           patchPhase = ''
             sed -i '$d' minegrub/update_theme.py
 
             top_value=$((170 + (${toString boot-options-count} - 2) * 72))
             sed -i '/^+ image {/,/^}$/s/top = 40%+[0-9]\+/top = 40%+'"$top_value"'/' minegrub/theme.txt
-          '';
-
-          buildPhase = optional customSplash ''
-            python minegrub/update_theme.py "${background}" "${splash}"
           '';
 
           installPhase = ''
@@ -48,7 +37,16 @@
             cp *.pf2 $out/grub/themes/minegrub
             cp theme.txt $out/grub/themes/minegrub
           '';
-        };
+        } // optionalAttrs customSplash {
+          buildInputs = with pkgs; [
+            fastfetch
+            (python3.withPackages (p: [ p.pillow ]))
+          ];
+
+          buildPhase = ''
+            python minegrub/update_theme.py "${background}" "${splash}"
+          '';
+        });
     in
     {
       nixosModules.default = { config, pkgs, ... }:
